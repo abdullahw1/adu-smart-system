@@ -2,7 +2,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 // Box is [left, top, width, height] as 0..1 fractions of the camera frame.
-export type LiveObject = { id: string; label: string; caption: string; score: number; box: [number, number, number, number] };
+export type LiveObject = { id: string; label: string; caption: string; score: number; box: [number, number, number, number]; fast?: boolean };
 type Snapshot = Record<string, LiveObject[]>;
 
 // One EventSource (/live/detections) shared by the whole page; opened on first

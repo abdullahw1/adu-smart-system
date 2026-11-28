@@ -1,4 +1,5 @@
-"""Patient watch: gesture and zone captions for one camera (prototype).
+"""Person watch (the patient-watch service): gesture and zone captions for
+one camera (prototype).
 
 Reads the camera's sub stream from the local go2rtc, runs MediaPipe Pose and
 Gesture Recognizer on each frame (CPU), applies the rules in logic.py and
@@ -10,9 +11,9 @@ empty chairs and on desk clutter:
   adu/watch/<camera>         {"camera", "t", "objects": [...]}   up to 5x a second
   adu/watch/<camera>/status  online | no_video | offline          (retained; offline is the MQTT will)
 
-The "patient zone" is drawn in Frigate's UI (Settings > Masks / Zones on the
-camera) and read from Frigate's config every 30 s, so redrawing it needs no
-restart. Without a zone, leaving the whole frame raises the alert.
+The watched zone ("patient_area" by default) is drawn in Frigate's UI
+(Settings > Masks / Zones on the camera) and read from Frigate's config every
+30 s, so redrawing it needs no restart. Without a zone, leaving the whole frame raises the alert.
 
 Captions only: this sends no notifications and must not replace a nurse call.
 """
@@ -43,7 +44,7 @@ SENSITIVITY = os.environ.get('SENSITIVITY', 'normal')
 MODELS = os.environ.get('MODELS', '/models')
 PERSON_SCORE = float(os.environ.get('PERSON_SCORE', '0.4'))
 PERSON_EVERY = float(os.environ.get('PERSON_EVERY', '0.5'))  # seconds between person-detector runs
-PERSON_MEMORY = 1.5  # a person box stays valid this long, so one missed run doesn't drop the patient
+PERSON_MEMORY = 1.5  # a person box stays valid this long, so one missed run doesn't drop the person
 TOPIC = f'adu/watch/{CAMERA}'
 
 log = logging.getLogger('patient-watch')
@@ -104,7 +105,7 @@ class PersonDetector(threading.Thread):
                 last = stamp
                 try:
                     boxes = person_boxes(self.detector, frame)
-                except Exception:  # keep running; people() goes empty and the UI shows the patient as gone
+                except Exception:  # keep running; people() goes empty and the UI shows the person as gone
                     log.exception('person detector failed')
                     boxes = []
                 with self.lock:
@@ -125,7 +126,7 @@ def person_boxes(detector, frame):
 
 
 def fetch_zone():
-    """Returns (polygon, name) for the patient zone from Frigate, or ([], '')."""
+    """Returns (polygon, name) for the watched zone from Frigate, or ([], '')."""
     try:
         with urllib.request.urlopen(FRIGATE_API + '/api/config', timeout=5) as res:
             camera = json.load(res).get('cameras', {}).get(CAMERA, {})
@@ -207,7 +208,7 @@ def main():
             zone = fetch_zone()
             if zone is not None and (zone[0] != watcher.zone or zone[1] != watcher.zone_name):
                 watcher.set_zone(*zone)
-                log.info('patient zone: %s', zone[1] or 'none (whole frame)')
+                log.info('watched zone: %s', zone[1] or 'none (whole frame)')
 
         frame, stamp = reader.latest()
         if frame is None or start - stamp > 3:
@@ -228,7 +229,7 @@ def main():
         frames += 1
 
         # Log caption changes: a simple record of what was shown and when.
-        now_captions = {o['id']: o['caption'] for o in objects if o['label'] != 'patient'}
+        now_captions = {o['id']: o['caption'] for o in objects if o['label'] != 'person'}
         for key, caption in now_captions.items():
             if captions.get(key, '').split(' (')[0] != caption.split(' (')[0]:
                 log.info('caption: %s', caption)

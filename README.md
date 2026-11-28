@@ -10,10 +10,10 @@ A local-first security, networking, and smart-home platform for accessory dwelli
 - **The detection stack** (`docker-compose.detect.yml`):
   - Frigate object detection on the iGPU, which puts live captions over each camera.
   - MQTT.
-  - The **patient monitor** on camera 03: hand gestures, and "patient left the zone" or "out of view".
+  - The **person monitor** on camera 03: hand gestures, and "person left the zone" or "out of view".
   - **Face recognition** on every camera, managed in the app's **Faces** tab.
 
-**Not yet running:** 24/7 recording and the production stack (`docker-compose.yml`) need the HDD. The patient monitor and face recognition are prototypes; see [Known issues](#known-issues).
+**Not yet running:** 24/7 recording and the production stack (`docker-compose.yml`) need the HDD. The person monitor and face recognition are prototypes; see [Known issues](#known-issues).
 
 [docs/deployment.md](docs/deployment.md) is authoritative for commands and configuration. It covers development, the edge box, production, remote access and health checks. The plan for growing this into a home automation platform is in [home automation architecture](docs/home-automation-architecture.md).
 
@@ -40,8 +40,8 @@ A local-first security, networking, and smart-home platform for accessory dwelli
 | Area | What it does |
 |---|---|
 | **Live view** | A grid of every camera's sub-stream. Click a tile for the full-quality stream; Esc closes it. Browsers that can't decode H.265 get an H.264 transcode automatically. |
-| **Live captions** | Boxes and short captions over the video. Frigate's objects ("Person walking toward camera") on every camera; patient-monitor captions on camera 03; face labels on every camera. |
-| **Patient monitor** (camera 03) | "Waving - may need help", "Hand raised", held hand signs, "Patient moving / still", and "Patient left the zone" or "Patient out of view" after 5 s. A separate person detector confirms every patient box, so an empty chair or a mouse on the desk is never a "patient". Captions only: no notifications, not a nurse call. |
+| **Live captions** | Boxes and short captions over the video. Frigate's objects ("Person walking toward camera") on every camera; person-monitor captions on camera 03; face labels on every camera. |
+| **Person monitor** (camera 03) | "Waving - may need help", "Hand raised", held hand signs, "Person moving / still", and "Person left the zone" or "Person out of view" after 5 s. A separate person detector confirms every person box, so an empty chair or a mouse on the desk is never a "person". Captions only: no notifications, not a nurse call. |
 | **Face recognition** | Faces on every camera are labelled with a name or an ID (`face_0003`). Names only on a certain match over several clear views; when in doubt a new ID (merge it later) rather than a wrong name. |
 | **Faces tab** | Browse every ID with its photos and last sighting; name IDs; move wrongly matched photos to another or a new person; delete photos, one, several or all faces; merge likely duplicates. Viewers browse; changes need an admin. |
 | **Recordings** | On-demand MP4 recording per camera, with the live captions saved alongside. Play, download (optionally with captions drawn in) and delete. A Frigate history timeline and time-range downloads appear once Frigate records (production). |
@@ -62,7 +62,7 @@ A local-first security, networking, and smart-home platform for accessory dwelli
 |---|---|---|
 | v1 — Hardware & recording | 5 cameras recording 24/7, VLANs, Frigate, remote viewing via tunnel, UPS, health alerts. | In progress. Cameras and the edge server are live; 24/7 recording waits for the HDD. Task breakdown: [`docs/v1-tasks.md`](docs/v1-tasks.md) |
 | v2 — Homeowner app | Node + Next.js web app (SQLite): accounts, live grid, recordings, timeline, clip export, camera settings, TV-browser support. | Built and in use on the edge box. Production acceptance (Frigate timeline, HDD recordings) pending |
-| v3 — Expansion | Object detection, sensor integrations (smoke/CO/gas/flood/door/stove, air quality, appliances) via Home Assistant, alerting, TV dashboard, off-site backup, installer image. See [`docs/home-automation-architecture.md`](docs/home-automation-architecture.md). | Started: live object captions (OpenVINO), patient monitor and face recognition prototypes. Sensors and alerting planned |
+| v3 — Expansion | Object detection, sensor integrations (smoke/CO/gas/flood/door/stove, air quality, appliances) via Home Assistant, alerting, TV dashboard, off-site backup, installer image. See [`docs/home-automation-architecture.md`](docs/home-automation-architecture.md). | Started: live object captions (OpenVINO), person monitor and face recognition prototypes. Sensors and alerting planned |
 
 ## Hardware
 
@@ -103,7 +103,7 @@ See [`docs/firewall-matrix.md`](docs/firewall-matrix.md) for the full source/des
 | NVR | Frigate 0.18 (+ bundled go2rtc) | MIT | RTSP ingest, recording (production), object detection |
 | Streams | go2rtc | MIT | Camera relay and on-demand H.264 transcode for the browser |
 | Object detection | OpenVINO (in Frigate) on the iGPU | Apache-2.0 | Person/vehicle detection for live captions |
-| Patient monitor | MediaPipe Pose + Gesture Recognizer, EfficientDet-Lite2 | Apache-2.0 | Body, hands and person confirmation on camera 03 (CPU) |
+| Person monitor | MediaPipe Pose + Gesture Recognizer, EfficientDet-Lite2 | Apache-2.0 | Body, hands and person confirmation on camera 03 (CPU) |
 | Face recognition | OpenCV YuNet (detector) + SFace (embeddings) | MIT / Apache-2.0 | Faces on every camera (CPU) |
 | Messaging | Mosquitto (MQTT) | EPL/EDL | Frigate events and caption feeds now; sensors in v3 |
 | App | Node server + Next.js / React, SQLite (`node:sqlite`) | MIT / Public domain | Accounts, live view, recordings, captions, Faces tab |
@@ -163,7 +163,7 @@ flowchart LR
 ├── docker-compose.dev.yml       # dev stack, no cameras needed: go2rtc (demo clip), MQTT, Frigate, patient-watch, face-watch
 ├── docker-compose.remote-mac.yml  # temporary outbound tunnel (deploy/railway-gateway)
 ├── frontend/                    # Node server + Next.js app: live view, recordings, captions, Faces tab, accounts
-├── patient-watch/               # patient monitor for cam_03 (+ record.py, replay.py, evaluate.py)
+├── patient-watch/               # person monitor for cam_03 (+ record.py, replay.py, evaluate.py)
 ├── face-watch/                  # face recognition on every camera (+ manage.py, evaluate.py)
 ├── go2rtc/
 │   ├── go2rtc.yaml              # real camera streams (credentials come from .env)
@@ -185,7 +185,7 @@ Never committed: `.env` (camera credentials), `frigate/config.yml`, Frigate data
 
 ## Development
 
-The dev stack runs everything without a camera, edge server or HDD. By default go2rtc loops a recorded clip as camera 03, so live captions, the patient monitor and face recognition run on known footage.
+The dev stack runs everything without a camera, edge server or HDD. By default go2rtc loops a recorded clip as camera 03, so live captions, the person monitor and face recognition run on known footage.
 
 ```sh
 make up                         # dev stack; builds demo/media/cam_03.mp4 from ~/patient-watch-recordings/rec1 the first time
@@ -235,8 +235,8 @@ Choose the stack with `STACK=dev` (default), `STACK=detect` (the edge box today)
 ## Known issues
 
 - **Frigate decode crashes (detection stack):** with `preset-vaapi`, each camera's decoder crashes about every 1–2 minutes ("Failed to sync surface") and restarts. Live captions blink during restarts. Candidate fix: `preset-intel-qsv-h265` or software decode for the small sub-streams.
-- **CPU headroom:** the N95 is about 85–90% busy with the patient monitor (about 1.4 cores) and face recognition at 2 fps per camera (about 0.5 core). Raise `FACE_FPS` only with care.
-- **Patient monitor:** a real wave in front of the backlit window was missed on the test recording; leaving the chair is detected reliably. Night (IR) recognition with a patient present is untested.
+- **CPU headroom:** the N95 is about 85–90% busy with the person monitor (about 1.4 cores) and face recognition at 2 fps per camera (about 0.5 core). Raise `FACE_FPS` only with care.
+- **Person monitor:** a real wave in front of the backlit window was missed on the test recording; leaving the chair is detected reliably. Night (IR) recognition with someone present is untested.
 - **Face recognition:** tested on one person only (1 ID, 99% labelled once known). Not yet tested with two or more people or at night. It only reaches faces within a few metres (about 32 px wide in the 640x360 sub-stream). The face library is biometric data; see the privacy notes in [deployment.md](docs/deployment.md#face-recognition-prototype).
 - **Next.js advisory:** `next build` reports a known security vulnerability in the installed Next.js and exits non-zero after compiling (the build output is complete). Upgrade Next.js. Builds also rewrite `frontend/tsconfig.json` and `next-env.d.ts` when `NEXT_DIST_DIR` is set; restore them with `git checkout`.
 

@@ -80,7 +80,7 @@ services:
     ports:
       - "127.0.0.1:1883:1883"
 
-  # Prototype: hand gestures and "patient left the zone" captions for one
+  # Prototype: hand gestures and "person left the zone" captions for one
   # camera (see patient-watch/). Captions only, no notifications.
   patient-watch:
     container_name: patient-watch

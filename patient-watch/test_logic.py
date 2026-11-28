@@ -71,16 +71,16 @@ class Presence(unittest.TestCase):
         w = Watcher(Settings(leave_seconds=3.0))
         frames = [(body() if n % 10 == 0 else None, []) for n in range(60)]
         out = run(w, frames)
-        self.assertNotIn('patient', labels(out))
-        self.assertTrue(any(o['caption'].startswith('Patient out of view') for o in out))
+        self.assertNotIn('person', labels(out))
+        self.assertTrue(any(o['caption'].startswith('Person out of view') for o in out))
 
-    def test_missed_frames_do_not_blink_a_seated_patient(self):
+    def test_missed_frames_do_not_blink_a_seated_person(self):
         w = Watcher(Settings())
         frames = [(None if n % 3 == 0 else body(), []) for n in range(40)]  # 67% detected
         for n, (b, _) in enumerate(frames):
             out = w.update(n / 10, b, [])
             if n >= 10:
-                self.assertIn('patient', labels(out), n)
+                self.assertIn('person', labels(out), n)
 
 
 class PersonGate(unittest.TestCase):
@@ -89,19 +89,19 @@ class PersonGate(unittest.TestCase):
         # and cable for minutes; the person detector saw nobody.
         w = Watcher(Settings(leave_seconds=3.0))
         out = run(w, [(body(cx=0.85), [Hand((0.8, 0.8, 0.85, 0.85), 'Open_Palm')], [])] * 60)
-        self.assertNotIn('patient', labels(out))
+        self.assertNotIn('person', labels(out))
         self.assertNotIn('gesture', labels(out))
-        self.assertTrue(any(o['caption'].startswith('Patient out of view') for o in out))
+        self.assertTrue(any(o['caption'].startswith('Person out of view') for o in out))
 
     def test_ghost_beside_a_real_person_is_ignored(self):
         w = Watcher(Settings(leave_seconds=3.0))
         out = run(w, [(body(cx=0.85), [], [(0.1, 0.05, 0.4, 0.9)])] * 60)
-        self.assertNotIn('patient', labels(out))
+        self.assertNotIn('person', labels(out))
 
     def test_confirmed_person_is_shown(self):
         w = Watcher(Settings())
         out = run(w, [(body(), [], [(0.3, 0.1, 0.7, 0.8)])] * 20)
-        self.assertEqual(captions(out), {'Patient still'})
+        self.assertEqual(captions(out), {'Person still'})
 
 
 class Gestures(unittest.TestCase):
@@ -115,7 +115,7 @@ class Gestures(unittest.TestCase):
         w = Watcher(Settings())
         out = run(w, [(body(wrist=(x, 0.62)), []) for x in [0.55, 0.65] * 20])
         self.assertNotIn(WAVE_CAPTION, captions(out))
-        self.assertEqual(labels(out), {'patient'})
+        self.assertEqual(labels(out), {'person'})
 
     def test_glimpsed_hand_is_not_a_wave(self):
         w = Watcher(Settings())
@@ -146,14 +146,14 @@ class Gestures(unittest.TestCase):
     def test_resting_hand_is_quiet(self):
         w = Watcher(Settings())
         out = run(w, [(body(), [Hand((0.55, 0.6, 0.65, 0.72), 'Closed_Fist')])] * 30)
-        self.assertEqual(captions(out), {'Patient still'})
+        self.assertEqual(captions(out), {'Person still'})
 
 
-class Patient(unittest.TestCase):
+class PersonBox(unittest.TestCase):
     def test_moving_vs_still(self):
-        self.assertEqual(captions(run(Watcher(Settings()), [(body(), [])] * 15)), {'Patient still'})
+        self.assertEqual(captions(run(Watcher(Settings()), [(body(), [])] * 15)), {'Person still'})
         moving = [(body(shift=0.015 * n), []) for n in range(15)]
-        self.assertIn('Patient moving', captions(run(Watcher(Settings()), moving)))
+        self.assertIn('Person moving', captions(run(Watcher(Settings()), moving)))
 
     def test_leaving_zone_raises_alert_after_delay(self):
         zone = [(0.3, 0.1), (0.7, 0.1), (0.7, 0.9), (0.3, 0.9)]
@@ -164,14 +164,14 @@ class Patient(unittest.TestCase):
         out = run(w, [(body(cx=0.9), [])] * 20, start=3.0)          # 4 s outside
         alert = [o for o in out if o['label'] == 'alert']
         self.assertEqual(len(alert), 1)
-        self.assertTrue(alert[0]['caption'].startswith('Patient left the bed'))
+        self.assertTrue(alert[0]['caption'].startswith('Person left the bed'))
         self.assertNotIn('alert', labels(run(w, [(body(cx=0.5), [])], start=5.0)))  # back: alert clears
 
     def test_out_of_view_without_zone(self):
         w = Watcher(Settings(leave_seconds=3.0))
         run(w, [(body(), [])] * 10)
         out = run(w, [(None, [])] * 50, start=1.0)
-        self.assertTrue(any(o['caption'].startswith('Patient out of view') for o in out))
+        self.assertTrue(any(o['caption'].startswith('Person out of view') for o in out))
 
 
 if __name__ == '__main__':

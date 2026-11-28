@@ -3,7 +3,7 @@
 Contents: [Development](#development-no-cameras-needed) ·
 [App accounts, security and data](#app-accounts-security-and-data) ·
 [Edge box today](#edge-box-today-detection-stack) ·
-[Live captions and the patient monitor](#live-captions-and-the-patient-monitor) ·
+[Live captions and the person monitor](#live-captions-and-the-person-monitor) ·
 [Ubuntu production](#ubuntu-production) · [Remote access](#private-remote-access) ·
 [Health](#health-and-recovery) · [Face recognition](#face-recognition-prototype)
 
@@ -25,7 +25,7 @@ The dev stack (`docker-compose.dev.yml`) runs go2rtc, MQTT, Frigate (CPU
 detector, no recording), patient-watch and face-watch, all bound to localhost
 on the production ports, so the app needs no other settings. By default go2rtc
 loops a recorded clip as `cam_03` / `cam_03_sub` (`go2rtc/go2rtc.demo.yaml`):
-the live grid, Frigate person boxes, patient-monitor captions and face labels
+the live grid, Frigate person boxes, person-monitor captions and face labels
 all run on known footage. `FACES_DIR` points the Faces tab at the dev face
 library (`runtime/faces-dev`) instead of the live one. `make ps STACK=dev`
 shows the dev containers.
@@ -139,7 +139,7 @@ After changing the app: `cd frontend && npm run build`, then
 `systemctl --user restart adu-app`. Open pages pick up the new build by
 themselves.
 
-## Live captions and the patient monitor
+## Live captions and the person monitor
 
 The app subscribes to MQTT and merges three caption feeds into the live view
 (`/live/detections`):
@@ -148,11 +148,11 @@ The app subscribes to MQTT and merges three caption feeds into the live view
   driving past", "Package or bag left here". Updates arrive about once a
   second.
 - **patient-watch** on camera 03 (`adu/watch/cam_03`): the patient's box with
-  "Patient moving / still"; gestures ("Waving - may need help", "Hand raised",
+  "Person moving / still"; gestures ("Waving - may need help", "Hand raised",
   held open palm, pointing up, thumbs up or down) shown for 3 s after they
-  stop; and a red alert when the patient has left the zone, or is out of view,
-  for 5 s. On that camera the patient box replaces Frigate's person box. If
-  patient-watch stops or loses video, a red "Patient monitor offline / no
+  stop; and a red alert when the person has left the zone, or is out of view,
+  for 5 s. On that camera the person box replaces Frigate's person box. If
+  patient-watch stops or loses video, a red "Person monitor offline / no
   video" caption says so: a silent monitor must not look like a calm room.
 - **face-watch** on every camera (`adu/faces/<camera>`): face boxes with a name
   or an ID. Face labels simply disappear if the service stops.
@@ -160,7 +160,7 @@ The app subscribes to MQTT and merges three caption feeds into the live view
 **patient-watch** reads the sub-stream at 10 fps and runs MediaPipe Pose and
 Gesture Recognizer on the CPU. An EfficientDet-Lite2 person detector, run about
 twice a second, must also see a person around the pose's head and shoulders;
-on its own the pose model "found" patients in an empty chair and, in night
+on its own the pose model "found" people in an empty chair and, in night
 mode, on a mouse and cable. Waves come only from the hand detector, presence
 is judged over a 2 s window, and raised hands and hand signs must be held for
 1 s. Settings (compose environment):

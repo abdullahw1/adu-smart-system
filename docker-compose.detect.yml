@@ -46,7 +46,7 @@ services:
     ports:
       - "127.0.0.1:1883:1883" # the app subscribes to frigate/# from the host
 
-  # Prototype: hand gestures (waving, raised hand, hand signs) and "patient
+  # Prototype: hand gestures (waving, raised hand, hand signs) and "person
   # left the zone" captions for one camera, shown in the app's live view.
   # Captions only, no notifications. Zone: draw one named patient_area on the
   # camera in the Frigate UI; without it, leaving the frame is the trigger.

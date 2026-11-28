@@ -131,14 +131,14 @@ flowchart LR
 - Frigate timeline and downloads (production).
 - Owner, admin and viewer accounts, with same-origin and rate-limit protections.
 - Health checks.
-- An MQTT bus carrying three caption feeds: Frigate objects, the patient monitor
+- An MQTT bus carrying three caption feeds: Frigate objects, the person monitor
   on camera 03 (gestures, leaving the zone) and face recognition on every
   camera. Faces are managed in the Faces tab.
 
 **What is missing for home automation:**
 
 - No device integration beyond cameras.
-- No general alert pipeline or push notifications. Patient-monitor alerts are
+- No general alert pipeline or push notifications. Person-monitor alerts are
   captions only today; the alerting design below is where they would become
   notifications.
 - No TV layout and no device pairing.
@@ -591,7 +591,7 @@ unmodified, separate processes.
 | Mosquitto | MQTT broker | EPL-2.0 / EDL-1.0 | Yes | https://github.com/eclipse-mosquitto/mosquitto |
 | OpenVINO | Object detection on the iGPU (inside Frigate) | Apache-2.0 | Yes | https://github.com/openvinotoolkit/openvino |
 | MQTT.js (`mqtt`) | App's MQTT client | MIT | Yes | https://github.com/mqttjs/MQTT.js |
-| MediaPipe (Pose Landmarker, Gesture Recognizer, Object Detector) | Patient monitor: body, hands, person confirmation | Apache-2.0 (library and the published models) | Yes | https://github.com/google-ai-edge/mediapipe |
+| MediaPipe (Pose Landmarker, Gesture Recognizer, Object Detector) | Person monitor: body, hands, person confirmation | Apache-2.0 (library and the published models) | Yes | https://github.com/google-ai-edge/mediapipe |
 | EfficientDet-Lite2 (MediaPipe model) | Person detector that confirms pose bodies | Apache-2.0 | Yes | https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector |
 | OpenCV (`opencv-python-headless`) | Video decode, face detection and recognition runtime | Apache-2.0 | Yes | https://github.com/opencv/opencv |
 | YuNet (OpenCV Zoo) | Face detector | MIT | Yes | https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet |

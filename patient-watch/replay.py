@@ -44,7 +44,7 @@ def main():
     for key, (caption, since) in shown.items():
         spans.append((since - start, rows[-1]['t'] - start, caption))
     for a, b, caption in sorted(spans):
-        if caption not in ('Patient still', 'Patient moving') or b - a >= 2:
+        if caption not in ('Person still', 'Person moving') or b - a >= 2:
             print(f'{a:6.1f}-{b:6.1f}s  {caption}')
 
 

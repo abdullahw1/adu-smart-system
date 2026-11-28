@@ -104,13 +104,14 @@ async function loadFrames(apiUrl) {
 }
 
 // Captions from the patient-watch service (../patient-watch) for cameras it
-// covers: the patient's body, hand gestures and "left the zone" alerts. It
+// covers: the person's body, hand gestures and "left the zone" alerts. It
 // publishes adu/watch/<camera> several times a second and a retained
 // adu/watch/<camera>/status (online | no_video | offline). On those cameras
-// its patient box replaces Frigate's person box. If it stops or loses video,
+// its person box replaces Frigate's person box. If it stops or loses video,
 // an alert caption says so: a silent monitor must not look like a calm room.
 const WATCH_STALE_MS = 3000;
-const WATCH_LABELS = new Set(['patient', 'gesture', 'alert']);
+const WATCH_LABELS = new Set(['person', 'gesture', 'alert']);
+const LEGACY_LABELS = { patient: 'person' }; // what older patient-watch builds sent
 
 export class PatientWatch {
   constructor() { this.cameras = new Map(); this.live = new Map(); }
@@ -128,8 +129,9 @@ export class PatientWatch {
     let data;
     try { data = JSON.parse(text); } catch { return false; }
     state.objects = (Array.isArray(data?.objects) ? data.objects : [])
+      .map(o => (o && LEGACY_LABELS[o.label] ? { ...o, label: LEGACY_LABELS[o.label], caption: String(o.caption).replace(/^Patient\b/, 'Person') } : o))
       .filter(o => o && WATCH_LABELS.has(o.label) && typeof o.caption === 'string' && Array.isArray(o.box) && o.box.length === 4)
-      .map(o => ({ id: `${match[1]}-${String(o.id)}`, label: o.label, caption: o.caption.slice(0, 80), score: Number(o.score) || 1,
+      .map(o => ({ id: `${match[1]}-${String(o.id)}`, label: o.label, caption: o.caption.slice(0, 80), score: Number(o.score) || 1, fast: true,
         box: o.box.map(v => Math.min(1, Math.max(0, Number(v) || 0))) }));
     state.seen = now;
     state.status = 'online';
@@ -158,7 +160,7 @@ export class PatientWatch {
       if (this.isLive(camera, now)) {
         out[camera] = [...(out[camera] || []).filter(o => o.label !== 'person'), ...state.objects];
       } else {
-        const caption = state.status === 'no_video' ? 'Patient monitor: no video' : 'Patient monitor offline';
+        const caption = state.status === 'no_video' ? 'Person monitor: no video' : 'Person monitor offline';
         out[camera] = [...(out[camera] || []), { id: `${camera}-watch-offline`, label: 'alert', caption, score: 1, box: [0, 0, 1, 1] }];
       }
     }

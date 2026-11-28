@@ -1,15 +1,15 @@
-"""Patient-watch rules: turns per-frame body and hand landmarks into captions.
+"""Person-watch rules (patient-watch service): turns per-frame body and hand landmarks into captions.
 
 Pure logic, no camera or model code, so it can be unit tested and replayed
 against recordings (record.py / replay.py). All positions are 0..1 fractions
 of the frame (x to the right, y downward).
 
 What it reports for one camera:
-  patient  - the body box, captioned "Patient moving" / "Patient still"
+  person   - the body box, captioned "Person moving" / "Person still"
   gesture  - waving, a raised hand, or a held hand sign (open palm, thumbs
              down, ...). Gesture captions stay up for a few seconds after the
              gesture stops so a person glancing at the screen still sees them.
-  alert    - the patient has been outside the marked zone (or out of view)
+  alert    - the person has been outside the marked zone (or out of view)
              for longer than leave_seconds.
 
 Tuned on a labelled recording of the cam_03 desk view (Nov 2026):
@@ -106,10 +106,10 @@ class Hand:
 
 
 def observe_body(bodies: list[dict], settings: Settings) -> Body | None:
-    """Raw pose output -> the patient's Body, or None.
+    """Raw pose output -> the watched person's Body, or None.
     bodies: [{'lm': [[x, y, visibility, presence], ...33], 'seg': mask mean or None}]
     Only bodies whose head and shoulders are clearly seen count; of those the
-    biggest is taken to be the patient."""
+    biggest is taken to be the person watched."""
     best, best_area = None, -1.0
     for b in bodies:
         lm = b['lm']
@@ -265,7 +265,7 @@ class Watcher:
             points = {i: (x, y) for i, (x, y, v) in shown.landmarks.items() if v >= s.min_visibility}
         objects = []
         if points:
-            objects.append(self._patient(t, points))
+            objects.append(self._person(t, points))
             if body is not None:
                 self._raised(t, body)
         else:
@@ -294,7 +294,7 @@ class Watcher:
             self.present = False
 
     # ---- body ------------------------------------------------------------
-    def _patient(self, t: float, points: dict) -> dict:
+    def _person(self, t: float, points: dict) -> dict:
         xs, ys = [p[0] for p in points.values()], [p[1] for p in points.values()]
         pad = 0.03
         self.body_history.append((t, points))
@@ -307,7 +307,7 @@ class Watcher:
                 if travel >= self.settings.move_threshold:
                     self.moving_until = t + 1.5
         moving = t <= self.moving_until
-        return {'id': 'patient', 'label': 'patient', 'caption': 'Patient moving' if moving else 'Patient still', 'score': 1.0,
+        return {'id': 'person', 'label': 'person', 'caption': 'Person moving' if moving else 'Person still', 'score': 1.0,
                 'box': to_box(min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)}
 
     def _raised(self, t: float, body: Body) -> None:
@@ -387,8 +387,8 @@ class Watcher:
             xs, ys = [p[0] for p in self.zone], [p[1] for p in self.zone]
             box = to_box(min(xs), min(ys), max(xs), max(ys))
             name = self.zone_name.replace('_', ' ') or 'marked area'
-            caption = f'Patient left the {name} ({int(away)}s)' if centre else f'Patient out of view ({int(away)}s)'
+            caption = f'Person left the {name} ({int(away)}s)' if centre else f'Person out of view ({int(away)}s)'
         else:
             box = to_box(0.01, 0.01, 0.99, 0.99)
-            caption = f'Patient out of view ({int(away)}s)'
+            caption = f'Person out of view ({int(away)}s)'
         return {'id': 'left-zone', 'label': 'alert', 'caption': caption, 'score': 1.0, 'box': box}

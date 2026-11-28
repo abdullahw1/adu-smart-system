@@ -25,7 +25,7 @@ from logic import Settings, Watcher, observe_body, observe_hands
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
-COLOURS = {'patient': (10, 214, 255), 'gesture': (10, 159, 255), 'alert': (58, 69, 255)}  # BGR, as in globals.css
+COLOURS = {'person': (10, 214, 255), 'gesture': (10, 159, 255), 'alert': (58, 69, 255)}  # BGR, as in globals.css
 
 
 def within(t, spans):
@@ -92,9 +92,9 @@ def score(rows, labels):
     gesture_spans = labels.get('gestures', [])
     padded = [[a - 1, b + settings_sticky()] for a, b in gesture_spans]  # captions may lag/linger
     print('                                     frames   result')
-    for name, spans, label, want in (('Patient box while seated', labels.get('seated', []), 'patient', 'high'),
-                                     ('Patient box while standing/walking', labels.get('standing', []), 'patient', 'info'),
-                                     ('Patient box while room empty', labels.get('empty', []), 'patient', 'zero'),
+    for name, spans, label, want in (('Person box while seated', labels.get('seated', []), 'person', 'high'),
+                                     ('Person box while standing/walking', labels.get('standing', []), 'person', 'info'),
+                                     ('Person box while room empty', labels.get('empty', []), 'person', 'zero'),
                                      ('"Out of view" alert while seated', labels.get('seated', []), 'alert', 'zero'),
                                      ('"Out of view" alert while room empty', labels.get('empty', []), 'alert', 'info')):
         pct, n = share(spans, has(label))
@@ -108,7 +108,7 @@ def score(rows, labels):
     for a, b in gesture_spans:
         hit = [o['caption'] for t, objs in rows if a - 1 <= t < b + 3 for o in objs if o['label'] == 'gesture']
         print(f'  Real gesture {a}-{b}s: ' + (f'detected ({", ".join(sorted(set(hit)))})' if hit else 'MISSED'))
-    moving, n = share(labels.get('seated', []), lambda objs: any(o['caption'] == 'Patient moving' for o in objs))
+    moving, n = share(labels.get('seated', []), lambda objs: any(o['caption'] == 'Person moving' for o in objs))
     print(f'  Seated frames captioned "moving": {moving:.0f}% (no labels for this; check the video)')
 
 

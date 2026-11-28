@@ -5,7 +5,7 @@
 
 Scope is exactly the v1 row of the [Phases table](../README.md#phases): 5 cameras recording 24/7, VLANs enforced, Frigate operational, remote viewing via Tailscale tunnel, UPS installed, health alerts configured.
 
-> **Update (Nov 2026):** since this plan was written, the homeowner app (v2) and the first detection features (live captions, patient monitor, face recognition) were built and run on the edge server ahead of the HDD. See the [README status](../README.md#status). For the install itself, follow [deployment.md](deployment.md#ubuntu-production); the commands below were updated to match.
+> **Update (Nov 2026):** since this plan was written, the homeowner app (v2) and the first detection features (live captions, person monitor, face recognition) were built and run on the edge server ahead of the HDD. See the [README status](../README.md#status). For the install itself, follow [deployment.md](deployment.md#ubuntu-production); the commands below were updated to match.
 
 ## Risk flag
 
@@ -72,7 +72,7 @@ Pulled directly from the README's v1 description and Requirements section:
 
 Belongs to v2 or v3 — do not let these creep in:
 - Changes to the homeowner app (v2; already built, Node + Next.js)
-- New detection or recognition work (v3; live captions, patient monitor and face recognition already run as prototypes)
+- New detection or recognition work (v3; live captions, person monitor and face recognition already run as prototypes)
 - Sensor integrations — smoke/CO/gas/flood/door/stove (v3)
 - Off-site backup (v3)
 - Installer image (v3)
