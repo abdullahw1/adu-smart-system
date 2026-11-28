@@ -2,8 +2,9 @@
 
 Reads each camera's sub stream from go2rtc, finds faces (YuNet), turns each
 into an embedding (SFace) and applies identity.py: known faces get their name
-or id, unknown faces get a new id (face_0001, ...) once seen clearly a few
-times. Results go over MQTT for the app's live view:
+or id, unknown faces get a new id (face_0001, ...) once seen clearly for a
+moment and not certainly anyone known (identity.py). Results go over MQTT
+for the app's live view:
 
   adu/faces/<camera>   {"camera", "t", "objects": [{"id", "label": "face", "caption", "identity", "box"}]}
   adu/faces/status     online | offline   (retained; offline is the MQTT will)
@@ -112,6 +113,7 @@ def main():
     def fresh_identifier():
         gallery = Gallery()
         store.load_into(gallery)
+        gallery.allocate = store.next_id
         return gallery
 
     identifier = Identifier(fresh_identifier(), settings)
@@ -150,7 +152,7 @@ def main():
                 for tracks in identifier.tracks.values():  # renamed: shows at once; merged/forgotten: re-identify
                     for track in tracks:
                         if track.identity not in identifier.gallery.samples:
-                            track.identity = None
+                            track.identity, track.provisional = None, False
                 log.info('face library reloaded: %d identities', len(identifier.gallery.samples))
         if now - last_expire >= 3600:
             last_expire = now
@@ -183,6 +185,9 @@ def main():
                         store.add_sample(identity, event[2].key, stamp, cam, event[2].score, event[2].embedding, event[2].crop)
                     elif kind == 'drop':
                         store.drop_sample(identity, event[2])
+                    elif kind == 'discard':
+                        store.forget(identity)
+                        log.info('%s was a known face after all: discarded', identity)
                     elif kind == 'seen':
                         store.seen(identity, stamp, event[2])
                         log.info('%s seen on %s', identifier.gallery.label(identity), event[2])

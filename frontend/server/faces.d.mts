@@ -17,3 +17,4 @@ export function setName(id: string, name: string): boolean;
 export function merge(sources: string[], target: string): boolean;
 export function forget(ids: string[] | 'all'): number;
 export function forgetSamples(id: string, keys: string[]): number;
+export function moveSamples(id: string, keys: string[], into: string | { name: string }): string | null;

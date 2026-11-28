@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { fetchCameraNames, type CameraNames } from '@/lib/cameraNames';
-import { ago, changeFaces, fetchDuplicates, fetchFaces, keeper, label, photoUrl, type Duplicate, type FaceAction, type Identity } from '@/lib/faces';
+import { ago, changeFaces, fetchDuplicates, fetchFaces, keeper, label, photoTime, photoUrl, type Duplicate, type FaceAction, type Identity } from '@/lib/faces';
 
 type Filter = 'all' | 'unnamed' | 'named';
 
@@ -38,15 +38,18 @@ export function FaceLibrary() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const run = async (body: FaceAction) => {
+  const run = async (body: FaceAction): Promise<boolean> => {
     setBusy(true);
+    let ok = false;
     try {
       setFaces(await changeFaces(body));
       setPairs(await fetchDuplicates());
       setSelected(new Set());
       setError(null);
+      ok = true;
     } catch (err) { setError((err as Error).message); }
     setBusy(false);
+    return ok;
   };
 
   const byId = useMemo(() => new Map((faces ?? []).map(f => [f.id, f])), [faces]);
@@ -143,7 +146,7 @@ export function FaceLibrary() {
         : (
           <ul className="face-grid">
             {shown.map(f => (
-              <FaceCard key={f.id} face={f} admin={admin} busy={busy} selected={selected.has(f.id)} onToggle={() => toggle(f.id)}
+              <FaceCard key={f.id} face={f} others={faces.filter(o => o.id !== f.id)} admin={admin} busy={busy} selected={selected.has(f.id)} onToggle={() => toggle(f.id)}
                 open={open === f.id} onOpen={() => setOpen(open === f.id ? null : f.id)} cameraName={camera(f.lastCamera)} run={run} />
             ))}
           </ul>
@@ -161,9 +164,9 @@ function FaceChip({ face }: { face: Identity }) {
   );
 }
 
-function FaceCard({ face, admin, busy, selected, onToggle, open, onOpen, cameraName, run }: {
-  face: Identity; admin: boolean; busy: boolean; selected: boolean; onToggle: () => void;
-  open: boolean; onOpen: () => void; cameraName: string; run: (body: FaceAction) => Promise<void>;
+function FaceCard({ face, others, admin, busy, selected, onToggle, open, onOpen, cameraName, run }: {
+  face: Identity; others: Identity[]; admin: boolean; busy: boolean; selected: boolean; onToggle: () => void;
+  open: boolean; onOpen: () => void; cameraName: string; run: (body: FaceAction) => Promise<boolean>;
 }) {
   const [name, setName] = useState(face.name ?? '');
   const [editing, setEditing] = useState(false);
@@ -174,7 +177,34 @@ function FaceCard({ face, admin, busy, selected, onToggle, open, onOpen, cameraN
     setEditing(false);
     if (name.trim() !== (face.name ?? '')) await run({ action: 'name', id: face.id, name: name.trim() });
   };
-  const togglePhoto = (key: string) => setPhotos(s => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const days = useMemo(() => byDay(face.keys), [face.keys]);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [target, setTarget] = useState(''); // '' = a new person
+  const [newName, setNewName] = useState('');
+  useEffect(() => { if (target && !others.some(o => o.id === target)) setTarget(''); }, [others, target]);
+
+  const selectKeys = (keys: string[], on: boolean) => setPhotos(s => {
+    const n = new Set(s);
+    for (const k of keys) { if (on) n.add(k); else n.delete(k); }
+    return n;
+  });
+  const clickPhoto = (key: string, shift: boolean) => {
+    const from = anchor ? face.keys.indexOf(anchor) : -1, to = face.keys.indexOf(key);
+    if (shift && from >= 0 && to >= 0) selectKeys(face.keys.slice(Math.min(from, to), Math.max(from, to) + 1), !photos.has(key));
+    else selectKeys([key], !photos.has(key));
+    setAnchor(key);
+  };
+  const move = async () => {
+    const into = others.find(o => o.id === target);
+    const where = into ? label(into) : newName.trim() || 'a new person';
+    if (!confirm(`Move ${photos.size} photo${photos.size > 1 ? 's' : ''} from ${label(face)} to ${where}?`)) return;
+    const ok = await run(into ? { action: 'move', id: face.id, keys: [...photos], into: into.id } : { action: 'move', id: face.id, keys: [...photos], name: newName.trim() });
+    if (ok) { setPhotos(new Set()); setNewName(''); setAnchor(null); }
+  };
+  const remove = async () => {
+    if (!confirm(`Delete ${photos.size} photo${photos.size > 1 ? 's' : ''} from ${label(face)}?`)) return;
+    if (await run({ action: 'forget-samples', id: face.id, keys: [...photos] })) { setPhotos(new Set()); setAnchor(null); }
+  };
 
   return (
     <li className={`face-card${selected ? ' selected' : ''}`}>
@@ -195,21 +225,71 @@ function FaceCard({ face, admin, busy, selected, onToggle, open, onOpen, cameraN
       </div>
       {open && (
         <div className="face-photos">
-          <div className="face-photo-grid">
-            {face.keys.map(key => (
-              <label key={key} className={`face-photo${photos.has(key) ? ' selected' : ''}`}>
-                <img src={photoUrl(face.id, key)} alt="" width={72} height={72} loading="lazy" />
-                {admin && <input type="checkbox" checked={photos.has(key)} onChange={() => togglePhoto(key)} aria-label="Select photo" />}
-              </label>
-            ))}
-          </div>
+          {admin && face.keys.length > 0 && (
+            <p className="hint">Select photos that aren&apos;t {label(face)} to move them to the right person or delete them. Shift-click selects a range.</p>
+          )}
+          {days.map(([day, keys]) => (
+            <div key={day} className="face-photo-day">
+              <div className="face-photo-day-head">
+                <span className="muted">{day} · {keys.length}</span>
+                {admin && (
+                  <button className="link" onClick={() => selectKeys(keys, !keys.every(k => photos.has(k)))}>
+                    {keys.every(k => photos.has(k)) ? 'Unselect' : 'Select'} these
+                  </button>
+                )}
+              </div>
+              <div className="face-photo-grid">
+                {keys.map(key => (
+                  <label key={key} className={`face-photo${photos.has(key) ? ' selected' : ''}`} title={when(key)}>
+                    <img src={photoUrl(face.id, key)} alt="" width={72} height={72} loading="lazy" />
+                    {admin && (
+                      <input type="checkbox" checked={photos.has(key)} aria-label={`Select photo from ${when(key)}`}
+                        onClick={e => clickPhoto(key, e.shiftKey)} onChange={() => { /* handled on click, for shift-ranges */ }} />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
           {admin && photos.size > 0 && (
-            <button className="danger" disabled={busy} onClick={async () => { await run({ action: 'forget-samples', id: face.id, keys: [...photos] }); setPhotos(new Set()); }}>
-              Remove {photos.size} photo{photos.size > 1 ? 's' : ''} (not {label(face)})
-            </button>
+            <div className="face-photo-actions" role="group" aria-label="Selected photos">
+              <span>{photos.size} photo{photos.size > 1 ? 's' : ''} selected</span>
+              <label className="face-move">
+                Move to
+                <select value={target} onChange={e => setTarget(e.target.value)} disabled={busy}>
+                  <option value="">A new person</option>
+                  {others.map(o => <option key={o.id} value={o.id}>{label(o)}{o.name ? ` (${o.id})` : ''}</option>)}
+                </select>
+              </label>
+              {target === '' && (
+                <input className="face-move-name" value={newName} maxLength={40} placeholder="Name (optional)" aria-label="Name for the new person"
+                  onChange={e => setNewName(e.target.value)} disabled={busy} />
+              )}
+              <button disabled={busy} onClick={move}>Move</button>
+              <button className="danger" disabled={busy} onClick={remove}>Delete</button>
+              <button disabled={busy} onClick={() => setPhotos(new Set())}>Clear</button>
+            </div>
           )}
         </div>
       )}
     </li>
   );
+}
+
+const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+function when(key: string) {
+  const t = photoTime(key);
+  return t ? timeFormat.format(t) : 'Enrolled photo';
+}
+// Photos (newest first) grouped by the day they were taken, so a wrong
+// session's photos are easy to pick out together.
+function byDay(keys: string[]): [string, string[]][] {
+  const groups = new Map<string, string[]>();
+  for (const key of keys) {
+    const t = photoTime(key);
+    const day = t ? dayFormat.format(t) : 'Enrolled photos';
+    (groups.get(day) ?? groups.set(day, []).get(day)!).push(key);
+  }
+  return [...groups];
 }

@@ -42,8 +42,8 @@ A local-first security, networking, and smart-home platform for accessory dwelli
 | **Live view** | A grid of every camera's sub-stream. Click a tile for the full-quality stream; Esc closes it. Browsers that can't decode H.265 get an H.264 transcode automatically. |
 | **Live captions** | Boxes and short captions over the video. Frigate's objects ("Person walking toward camera") on every camera; patient-monitor captions on camera 03; face labels on every camera. |
 | **Patient monitor** (camera 03) | "Waving - may need help", "Hand raised", held hand signs, "Patient moving / still", and "Patient left the zone" or "Patient out of view" after 5 s. A separate person detector confirms every patient box, so an empty chair or a mouse on the desk is never a "patient". Captions only: no notifications, not a nurse call. |
-| **Face recognition** | Faces on every camera are labelled with a name or an ID (`face_0003`). An unknown face gets a new ID after a few clear views. |
-| **Faces tab** | Browse every ID with its photos and last sighting; name IDs; delete single photos, one, several or all faces; merge likely duplicates. Viewers browse; changes need an admin. |
+| **Face recognition** | Faces on every camera are labelled with a name or an ID (`face_0003`). Names only on a certain match over several clear views; when in doubt a new ID (merge it later) rather than a wrong name. |
+| **Faces tab** | Browse every ID with its photos and last sighting; name IDs; move wrongly matched photos to another or a new person; delete photos, one, several or all faces; merge likely duplicates. Viewers browse; changes need an admin. |
 | **Recordings** | On-demand MP4 recording per camera, with the live captions saved alongside. Play, download (optionally with captions drawn in) and delete. A Frigate history timeline and time-range downloads appear once Frigate records (production). |
 | **Camera settings** | Date/time, day/night, image, WDR, backlight and flip over ONVIF, per camera or all at once. |
 | **Accounts** | Owner setup on first run (no default password), admin and viewer roles, 12-hour sessions, same-origin and rate-limit protections. |

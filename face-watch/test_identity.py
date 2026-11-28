@@ -61,11 +61,14 @@ class NewFaces(unittest.TestCase):
         # Recorded case: a hand, a phone and a hoodie logo scored 0.71-0.77.
         self.assertEqual(run(Identifier(), [[face(person(), score=0.75)]] * 10), [])
 
-    def test_returning_person_is_recognised_at_once_even_from_a_poor_view(self):
+    def test_returning_person_is_recognised_after_a_moment_of_clear_views(self):
         ident, alice = Identifier(), person()
         run(ident, [[face(view(alice))]] * 10)
-        out = run(ident, [[face(view(alice), score=0.82)]], start=60)  # new track, unclear face
+        out = run(ident, [[face(view(alice), score=0.82)]] * 6, start=60)  # unclear faces decide nothing
+        self.assertEqual(out[0]['caption'], 'Face')
+        out = run(ident, [[face(view(alice, 0.4))] for _ in range(9)], start=62)  # 3 s of clear faces
         self.assertEqual(out[0]['caption'], 'face_0001')
+        self.assertEqual(list(ident.gallery.samples), ['face_0001'])  # no duplicate made
 
     def test_two_people_get_two_ids(self):
         ident, alice, bob = Identifier(), person(), person()
@@ -88,11 +91,19 @@ class Tracks(unittest.TestCase):
         gallery.load('face_0001', [view(alice) for _ in range(5)], 'Alice')
         gallery.load('face_0002', [view(bob) for _ in range(5)], 'Bob')
         ident = Identifier(gallery)
-        frames = [[face(view(alice))]] * 6 + [[face(view(bob))]] + [[face(view(alice))]] * 2
+        frames = [[face(view(alice))]] * 8 + [[face(view(bob))]] + [[face(view(alice))]] * 2
         for n, faces in enumerate(frames):
             out = ident.update('cam_01', n / 3, faces)
-            if n >= 1:
-                self.assertEqual(out[0]['caption'], 'Alice', n)
+            self.assertEqual(out[0]['caption'], 'Alice' if n >= 7 else 'Face', n)  # named after 1.5 s + 3 agreeing faces
+
+    def test_someone_else_in_the_box_loses_the_label(self):
+        gallery = Gallery()
+        alice = person()
+        gallery.load('face_0001', [view(alice) for _ in range(5)], 'Alice')
+        ident = Identifier(gallery)
+        run(ident, [[face(view(alice))]] * 8)
+        out = run(ident, [[face(view(person()))]] * 6, start=8 / 3)  # same box, other person
+        self.assertNotEqual(out[0]['caption'], 'Alice')
 
     def test_gallery_is_capped_and_keeps_variety(self):
         g, alice = Gallery(), person()
@@ -102,7 +113,91 @@ class Tracks(unittest.TestCase):
         self.assertEqual(sum(d is not None for d in dropped), 3)
 
 
+class Drift(unittest.TestCase):
+    def test_borderline_match_does_not_pollute_a_gallery(self):
+        # Nov 2026: a stranger scored 0.37 against Salehah (the old match threshold was 0.36). His clear faces
+        # then joined her gallery one by one, each matching the polluted gallery better than the last.
+        alice = person()
+        g = Gallery()
+        g.load('face_0001', [view(alice) for _ in range(20)], 'Alice')
+        ident = Identifier(g)
+        for _ in range(100):  # a stranger in the doubtful band, like him: above `floor`, well below `certain`
+            other = person()
+            other -= (other @ alice) * alice
+            stranger = 0.5 * alice + np.sqrt(0.75) * other / np.linalg.norm(other)
+            frames = [[face(view(stranger, 0.3))] for _ in range(90)]  # 30 s in front of the camera
+            score = float(np.median(g.per_probe([f[0].embedding for f in frames])['face_0001']))
+            if Settings().floor <= score <= 0.42:  # he was 0.37
+                break
+        self.assertTrue(Settings().floor <= score <= 0.42, score)  # the case that went wrong
+        run(ident, frames)
+        self.assertEqual(len(g.samples['face_0001']), 20)  # nothing of his joined Alice
+        self.assertNotIn('Alice', {o['caption'] for o in ident.update('cam_03', 31, frames[-1])})  # nor is he called Alice
+
+
+class Certainty(unittest.TestCase):
+    def test_new_id_is_discarded_when_the_track_proves_to_be_known(self):
+        # Alice turns up at a bad angle: not certain at first, so she gets a new id; once she
+        # faces the camera the track matches her with certainty and the new id goes away.
+        alice = person()
+        g = Gallery()
+        g.load('face_0001', [view(alice) for _ in range(10)], 'Alice')
+        ident = Identifier(g)
+        for _ in range(100):  # her at an angle the model is unsure about
+            other = person()
+            other -= (other @ alice) * alice
+            odd = 0.5 * alice + np.sqrt(0.75) * other / np.linalg.norm(other)
+            frames = [[face(view(odd, 0.2))] for _ in range(6)]
+            if np.median(g.per_probe([f[0].embedding for f in frames])['face_0001']) < Settings().certain:
+                break
+        out = run(ident, frames)
+        self.assertEqual(out[0]['caption'], 'face_0002')
+        out = run(ident, [[face(view(alice, 0.4))] for _ in range(30)], start=2)
+        self.assertEqual(out[0]['caption'], 'Alice')
+        self.assertIn(('discard', 'face_0002'), ident.events)
+        self.assertEqual(sorted(g.samples), ['face_0001'])
+
+    def test_one_person_split_in_two_ids_is_still_recognised(self):
+        # Duplicates waiting to be merged must not block each other as "runner-up".
+        alice = person()
+        g = Gallery()
+        g.load('face_0001', [view(alice) for _ in range(5)], 'Alice')
+        g.load('face_0002', [view(alice) for _ in range(5)])
+        out = run(Identifier(g), [[face(view(alice))]] * 12)
+        self.assertIn(out[0]['caption'], ('Alice', 'face_0002'))
+        self.assertEqual(len(g.samples), 2)
+
+    def test_two_close_identities_make_a_new_id_rather_than_guess(self):
+        alice, bob = person(), person()
+        twin = (alice + bob) / np.linalg.norm(alice + bob)  # equally like both
+        g = Gallery()
+        g.load('face_0001', [view(alice) for _ in range(5)], 'Alice')
+        g.load('face_0002', [view(bob) for _ in range(5)], 'Bob')
+        out = run(Identifier(g), [[face(view(twin, 0.2))]] * 8)
+        self.assertEqual(out[0]['caption'], 'face_0003')
+
+    def test_one_person_is_not_two_faces_on_one_camera(self):
+        alice = person()
+        g = Gallery()
+        g.load('face_0001', [view(alice) for _ in range(5)], 'Alice')
+        a, b = (0.1, 0.2, 0.2, 0.4), (0.6, 0.2, 0.7, 0.4)
+        out = run(Identifier(g), [[face(view(alice), box=a), face(view(alice), box=b)]] * 12)
+        self.assertEqual(sum(o['caption'] == 'Alice' for o in out), 1)
+
+
 class Library(unittest.TestCase):
+    def test_ids_come_from_the_library_so_the_app_and_service_never_clash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(folder)
+            store.add_identity('face_0007', 1.0)
+            g = Gallery()
+            store.load_into(g)
+            g.allocate = store.next_id
+            self.assertEqual(g.new_id(), 'face_0008')
+            store.db.execute("UPDATE meta SET v = '12' WHERE k = 'last_id'")  # the app took 9-12 meanwhile
+            self.assertEqual(g.new_id(), 'face_0013')
+
+
     def test_store_round_trip_name_merge_forget_expire(self):
         with tempfile.TemporaryDirectory() as folder:
             store = Store(folder)

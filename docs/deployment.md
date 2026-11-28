@@ -198,8 +198,11 @@ Results on the November 2026 recording (one person, backlit desk view):
 - **patient-watch:** 0 false gesture captions. Patient box shown 99.4% of the
   time while seated and 0% with the room empty. The "out of view" alert
   covered the whole empty period. A real wave against the window was missed.
-- **face-watch:** 1 ID for the one person. Once known, recognised from the
-  first frame and labelled 99% of the time.
+- **face-watch:** 1 ID for the one person, no duplicate and no wrong name;
+  recognised again on a second run. Labelled only 4% of the time: just 19 of
+  the 484 faces are clear enough to count as evidence (backlit, small), and
+  the matcher never names anyone on unclear faces. (The earlier matcher
+  labelled 99% but, in the house, gave two people the wrong name.)
 
 ## Ubuntu production
 
@@ -302,18 +305,25 @@ Mac without access to that hardware and its recording disk.
 `face-watch` (in the production, detection-only and dev stacks) finds faces on
 every camera's sub-stream (OpenCV YuNet) at 2 fps per camera, turns each into
 an embedding (SFace) and labels it in the live view with a name, an ID such as
-`face_0003`, or "Face" while it is not yet identified. An unknown person gets a new id only
-after a few clear, consistent views, so a glimpse creates nothing. Faces must
+`face_0003`, or "Face" while it is not yet identified. A wrong name is treated as worse
+than a duplicate: everyone is a stranger until matched with certainty, judged
+only on clear faces over at least 1.5 s and confirmed on several in a row.
+When in doubt the person gets a new id, which the Faces tab then offers to
+merge as a possible duplicate; if the same sighting later proves to be someone
+known, the new id is discarded. A glimpse creates nothing. The rules and the
+measurements behind the thresholds are in `face-watch/identity.py`. Faces must
 be roughly 32 px wide or more in the 640x360 sub stream, which in practice
 means within a few metres of the camera.
 
 The app's **Faces** tab shows the library: every id with its photos, when and
 where it was last seen, and possible duplicates (ids whose photos look like the
 same person). Administrators can name ids, merge duplicates or mark them as
-different people, remove single wrong photos, and delete one, several or all
-faces; viewers can only browse. The app reads the library from
+different people, and delete one, several or all faces. When an id has
+collected someone else's photos, open its photos (grouped by day; shift-click
+selects a range), select the wrong ones and move them to another id or to a
+new person, or delete them. Viewers can only browse. The app reads the library from
 `runtime/faces/` (override with `FACES_DIR`, e.g. `runtime/faces-dev` for the
-dev stack). The same changes are available on the command line, and the
+dev stack). Names, merges and deletions are also available on the command line, and the
 service picks them up within 2 seconds:
 
 ```sh

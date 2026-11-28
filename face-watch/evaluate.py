@@ -34,7 +34,7 @@ def main():
     cap = cv2.VideoCapture(args.video)
     rate = cap.get(cv2.CAP_PROP_FPS) or 10
     step = max(1, round(rate / args.fps))
-    writer, n, frames_with_faces, labels, first_label, timeline = None, -1, 0, collections.Counter(), None, []
+    writer, n, frames_with_faces, labels, first_label, timeline, discarded = None, -1, 0, collections.Counter(), None, [], []
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -53,6 +53,9 @@ def main():
                 store.add_sample(identity, rest[0].key, t, args.camera, rest[0].score, rest[0].embedding, rest[0].crop)
             elif kind == 'drop':
                 store.drop_sample(identity, rest[0])
+            elif kind == 'discard':
+                store.forget(identity)
+                discarded.append(identity)
         identifier.events.clear()
         if objects:
             frames_with_faces += 1
@@ -79,6 +82,8 @@ def main():
     for t, caption in timeline:
         print(f'  {t:6.1f}s  {caption}')
     new = sorted(set(gallery.samples) - before)
+    if discarded:
+        print(f'new ids discarded as known faces: {discarded}')
     total = sum(labels.values())
     print(f'\nframes checked: {n // step + 1}, with a face: {frames_with_faces}')
     print(f'identities created: {len(new)} {new}   (known before: {len(before)})')

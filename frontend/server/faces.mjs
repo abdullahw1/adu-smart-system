@@ -1,5 +1,5 @@
 // The face library written by the face-watch service (../face-watch): browse,
-// name, merge, delete and find duplicate identities.
+// name, merge, split, delete and find duplicate identities.
 //
 // Shares face-watch's SQLite file (WAL, so both can use it at once) and its
 // thumbnail folder. Every change bumps meta.version, which face-watch checks
@@ -179,4 +179,54 @@ export function forgetSamples(id, keys) {
   }
   if (gone) bump(d);
   return gone;
+}
+
+// Reserves a new face id. Same rule as face-watch's Store.next_id: one past the
+// highest id ever used, recorded in meta.last_id, so the two never clash.
+function nextId(d) {
+  const last = Number(d.prepare("SELECT v FROM meta WHERE k='last_id'").get()?.v ?? 0);
+  const top = Number(d.prepare("SELECT MAX(CAST(SUBSTR(id, 6) AS INTEGER)) AS n FROM identities WHERE id LIKE 'face_%'").get()?.n ?? 0);
+  const number = Math.max(last, top) + 1;
+  d.prepare("INSERT INTO meta(k, v) VALUES('last_id', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(number));
+  return `face_${String(number).padStart(4, '0')}`;
+}
+
+// Moves some photos of `id` to another identity: `into` is an existing id, or
+// { name } to make a new person (name may be ''). Fixes a face that collected
+// someone else's photos. Returns the target id, or null if nothing moved.
+export function moveSamples(id, keys, into) {
+  const d = db();
+  const chosen = [...new Set(keys)].filter(k => typeof k === 'string' && KEY_RE.test(k));
+  const create = typeof into === 'object' && into !== null;
+  const name = create ? String(into.name ?? '').trim() : '';
+  if (!d || !ID_RE.test(id) || !chosen.length || name.length > NAME_MAX) return null;
+  if (!create && (typeof into !== 'string' || into === id || !known(d, [into]))) return null;
+  const marks = chosen.map(() => '?').join(',');
+  let target;
+  d.exec('BEGIN IMMEDIATE');
+  try {
+    const moving = d.prepare(`SELECT key, t, camera FROM samples WHERE identity = ? AND key IN (${marks}) ORDER BY t`).all(id, ...chosen);
+    if (!moving.length) { d.exec('ROLLBACK'); return null; }
+    const first = moving[0], latest = moving[moving.length - 1];
+    if (create) {
+      target = nextId(d);
+      d.prepare('INSERT INTO identities(id, name, created, last_seen, last_camera, sightings) VALUES (?, ?, ?, ?, ?, 1)')
+        .run(target, name || null, first.t, latest.t, latest.camera || null);
+    } else {
+      target = into;
+      d.prepare('UPDATE identities SET last_seen = ?, last_camera = ? WHERE id = ? AND last_seen < ?').run(latest.t, latest.camera || null, target, latest.t);
+      d.prepare('UPDATE identities SET created = MIN(created, ?) WHERE id = ?').run(first.t, target);
+    }
+    d.prepare(`UPDATE samples SET identity = ? WHERE identity = ? AND key IN (${marks})`).run(target, id, ...chosen);
+    // If the moved photos were the newest, "last seen" was really the other person.
+    const rest = d.prepare('SELECT t, camera FROM samples WHERE identity = ? ORDER BY t DESC LIMIT 1').get(id);
+    if (rest && rest.t < latest.t) d.prepare('UPDATE identities SET last_seen = ?, last_camera = ? WHERE id = ?').run(rest.t, rest.camera || null, id);
+    bump(d);
+    d.exec('COMMIT');
+    mkdirSync(thumbsOf(target), { recursive: true });
+    for (const { key } of moving) {
+      try { renameSync(path.join(thumbsOf(id), key + '.jpg'), path.join(thumbsOf(target), key + '.jpg')); } catch { /* no photo kept */ }
+    }
+  } catch (error) { try { d.exec('ROLLBACK'); } catch { /* already committed */ } throw error; }
+  return target;
 }

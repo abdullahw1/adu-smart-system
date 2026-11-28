@@ -72,6 +72,21 @@ class Store:
         return os.path.join(self.folder, 'thumbs', identity, key + '.jpg')
 
     # ---- writes ----------------------------------------------------------------
+    def next_id(self) -> str:
+        """Reserves a new face id. The app (frontend/server/faces.mjs) reserves ids
+        the same way, so ids made there and here never clash or get reused."""
+        self.db.execute('BEGIN IMMEDIATE')
+        try:
+            last = self.db.execute("SELECT v FROM meta WHERE k='last_id'").fetchone()
+            top = self.db.execute("SELECT MAX(CAST(SUBSTR(id, 6) AS INTEGER)) FROM identities WHERE id LIKE 'face_%'").fetchone()[0]
+            number = max(int(last[0]) if last else 0, top or 0) + 1
+            self.db.execute("INSERT INTO meta(k, v) VALUES('last_id', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", (number,))
+            self.db.execute('COMMIT')
+        except BaseException:
+            self.db.execute('ROLLBACK')
+            raise
+        return f'face_{number:04d}'
+
     def add_identity(self, identity: str, t: float, name: str | None = None) -> None:
         self.db.execute('INSERT OR IGNORE INTO identities(id, name, created, last_seen) VALUES(?, ?, ?, ?)',
                         (identity, name, t, t))

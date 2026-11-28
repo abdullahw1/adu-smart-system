@@ -85,6 +85,45 @@ test('deletes photos, one face, several faces or all of them', async () => {
   assert.equal((lib.db.prepare('SELECT COUNT(*) AS n FROM samples').get() as { n: number }).n, 0);
 });
 
+test('moves wrongly matched photos to a new person or an existing one', async () => {
+  const lib = library();
+  process.env.FACES_DIR = lib.dir;
+  const faces = await import('../server/faces.mjs');
+  const salehah = lib.person(), stranger = lib.person(), bob = lib.person();
+  lib.add('face_0001', salehah, 4, 100, 'Salehah');
+  lib.add('face_0002', bob, 2, 150, 'Bob');
+  lib.db.prepare("INSERT INTO meta VALUES ('last_id', '6')").run(); // face_0003-6 existed once
+  // A stranger's photos joined Salehah later on another camera.
+  for (let i = 0; i < 3; i++) {
+    lib.db.prepare('INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?, ?)').run(`s${i}`, 'face_0001', 900 + i, 'cam_02', 0.92, Buffer.from(stranger.buffer), 'camera');
+    writeFileSync(path.join(lib.dir, 'thumbs', 'face_0001', `s${i}.jpg`), 'jpg');
+  }
+  lib.db.prepare("UPDATE identities SET last_seen = 902, last_camera = 'cam_02' WHERE id = 'face_0001'").run();
+
+  const before = lib.version();
+  assert.equal(faces.moveSamples('face_0001', ['s0', 's1', 's2', '../x'], { name: ' Yusuf ' }), 'face_0007'); // ids never reused
+  assert.ok(lib.version() > before, 'face-watch is told to reload');
+  const list = faces.listIdentities()!;
+  const yusuf = list.find(f => f.id === 'face_0007')!, sal = list.find(f => f.id === 'face_0001')!;
+  assert.equal(yusuf.name, 'Yusuf');
+  assert.deepEqual(yusuf.keys, ['s2', 's1', 's0']);
+  assert.equal(yusuf.lastSeen, 902_000);
+  assert.equal(yusuf.lastCamera, 'cam_02');
+  assert.equal(sal.samples, 4);
+  assert.equal(sal.lastSeen, 103_000); // her real last sighting, not the stranger's
+  assert.equal(existsSync(path.join(lib.dir, 'thumbs', 'face_0007', 's0.jpg')), true);
+  assert.equal(existsSync(path.join(lib.dir, 'thumbs', 'face_0001', 's0.jpg')), false);
+
+  assert.equal(faces.moveSamples('face_0007', ['s0'], 'face_0002'), 'face_0002'); // to an existing person
+  assert.equal(faces.listIdentities()!.find(f => f.id === 'face_0002')!.samples, 3);
+  assert.equal(faces.moveSamples('face_0007', ['s0'], 'face_0002'), null); // not Yusuf's any more
+  assert.equal(faces.moveSamples('face_0007', ['s1'], 'face_0007'), null);
+  assert.equal(faces.moveSamples('face_0007', ['s1'], 'face_0099'), null);
+  assert.equal(faces.moveSamples('face_0007', ['s1'], { name: 'x'.repeat(41) }), null);
+  assert.equal(faces.moveSamples('face_0007', ['s1'], { name: '' }), 'face_0008'); // unnamed new person
+  assert.equal(faces.listIdentities()!.find(f => f.id === 'face_0008')!.name, null);
+});
+
 test('reports no library before face-watch has run', async () => {
   process.env.FACES_DIR = mkdtempSync(path.join(tmpdir(), 'faces-none-'));
   const faces = await import('../server/faces.mjs');
